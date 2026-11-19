@@ -70,13 +70,13 @@ Chrome Extension
 ├── Content Script
 │   └── Text selection and webpage interaction
 │
-├── Background Script
+├── Background Script/
 │   └── Exchange-rate API communication
 │
-├── Popup
+├── Popup/
 │   └── Currency preferences and settings
 │
-└── OCR Integration
+└── OCR Integration/
     └── Tesseract.js text recognition
 ### *Folder structure*
 smart-currency-ocr-extension/ 
