@@ -64,20 +64,19 @@ Fixes common OCR issues:
 
 **Current limitation:** When an image contains multiple currency values, only the first detected value is converted. Supporting selection from multiple detected values would be a potential future enhancement.
 ---
-### Architecture section
-Chrome Extension
-│
-├── Content Script
-│   └── Text selection and webpage interaction
-│
-├── Background Script/
-│   └── Exchange-rate API communication
-│
-├── Popup/
-│   └── Currency preferences and settings
-│
-└── OCR Integration/
-    └── Tesseract.js text recognition
+### Architecture
+
+- **Chrome Extension**
+  - **Content Script**
+    - Text selection and webpage interaction
+  - **Background Script**
+    - Exchange-rate API communication
+  - **Popup**
+    - Currency preferences and settings
+  - **OCR Integration**
+    - Tesseract.js text recognition
+
+---
 ### *Folder structure*
 smart-currency-ocr-extension/ 
 │   
