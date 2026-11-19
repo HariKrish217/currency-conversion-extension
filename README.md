@@ -51,7 +51,10 @@ Fixes common OCR issues:
 ### Popup ui
 <img src="images/Screenshot 2025-12-06 122550.png" width="300"> 
 ---
-
+###Screenshots
+<img src="images/Screenshot 2026-11-19 180650.png" width="300"> 
+<img src="images/Screenshot 2026-11-19 180615.png" width="300"> 
+---
 ### *Folder structure*
 smart-currency-ocr-extension/ 
 │   
