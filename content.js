@@ -1,14 +1,24 @@
 
 // ---------------------------------------------------------
-//  DETECT TEXT SELECTION
-document.addEventListener("mouseup", () => {
-  const selected = window.getSelection().toString().trim();
-  if (!selected) return;
+// DETECT TEXT SELECTION
 
-  chrome.runtime.sendMessage({
-    type: "TEXT_SELECTED",
-    text: selected
-  });
+document.addEventListener("mouseup", () => {
+    const selected = window.getSelection()?.toString().trim();
+
+    if (!selected) return;
+
+    console.log("Selected text:", selected);
+
+    chrome.runtime.sendMessage({
+        type: "TEXT_SELECTED",
+        text: selected
+    })
+    .then(response => {
+        console.log("Background response:", response);
+    })
+    .catch(error => {
+        console.error("Message communication failed:", error);
+    });
 });
 
 // ---------------------------------------------------------
