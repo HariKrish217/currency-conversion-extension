@@ -51,7 +51,32 @@ Fixes common OCR issues:
 ### Popup ui
 <img src="images/Screenshot 2025-12-06 122550.png" width="300"> 
 ---
+###Screenshots
+<img src="images/Screenshot 2026-11-19 180650.png" width="300"> 
+<img src="images/Screenshot 2026-11-19 180615.png" width="300"> 
+---
+### OCR Processing Workflow
 
+1. Right-click an image and select the OCR extraction option.
+2. Tesseract.js processes the image and extracts its text.
+3. The extracted text goes through cleaning and currency-value detection.
+4. The extension currently identifies the first detected currency value and converts it using the selected target currency.
+
+**Current limitation:** When an image contains multiple currency values, only the first detected value is converted. Supporting selection from multiple detected values would be a potential future enhancement.
+---
+### Architecture
+
+- **Chrome Extension**
+  - **Content Script**
+    - Text selection and webpage interaction
+  - **Background Script**
+    - Exchange-rate API communication
+  - **Popup**
+    - Currency preferences and settings
+  - **OCR Integration**
+    - Tesseract.js text recognition
+
+---
 ### *Folder structure*
 smart-currency-ocr-extension/ 
 │   
