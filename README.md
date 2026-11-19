@@ -2,15 +2,16 @@
 
 A Chrome extension that converts currency values detected through text selection or image-based OCR into your preferred currency.
 
-Powered by **Tesseract.js OCR**, regular-expression-based text cleaning, and ExchangeRate-API integration.
+Powered by **Tesseract.js OCR**, regular-expression-based text processing, and ExchangeRate-API integration.
 
 ## Features
 
 ### 1. Image-Based OCR
 
-Right-click an image and select **Extract Text (Tesseract OCR)** to identify currency values using OCR.
+Right-click an image and select **Extract Text (Tesseract OCR)** to identify currency values using Optical Character Recognition (OCR).
 
-Supports:
+Supports images such as:
+
 - Product photos
 - Posters
 - Menu screenshots
@@ -21,24 +22,26 @@ The extracted text is processed to identify currency values and convert them int
 
 ### 2. Text Selection Conversion
 
-Select currency values directly from webpages, such as:
+Select currency values directly from webpages to convert them.
+
+Examples:
 
 `$20` · `€15.99` · `₹2,099` · `£49`
 
-Currently supports the following source currencies:
+Currently supported source currencies:
 
 - US Dollar (USD)
 - Euro (EUR)
 - Indian Rupee (INR)
 - British Pound (GBP)
 
-The extension detects the selected currency value and converts it into your preferred target currency.
+The extension identifies the selected currency value and converts it into your preferred target currency.
 
 ### 3. Exchange Rates and Currency Preferences
 
 Uses ExchangeRate-API to retrieve exchange rates for currency conversion.
 
-Available target currencies include:
+Available target currency options include:
 
 - INR
 - USD
@@ -46,13 +49,15 @@ Available target currencies include:
 - GBP
 - JPY
 
-Users can also select other supported currency codes.
+Users can also select other currency codes supported by the exchange-rate API.
 
-Your preferred target currency is stored using Chrome Sync, allowing your preference to persist across supported Chrome sessions.
+Your preferred target currency is stored using Chrome Sync, allowing the preference to persist across supported Chrome sessions.
 
 ### 4. Smart OCR Cleaning
 
-Processes extracted OCR text to address common recognition issues:
+OCR output can contain incorrectly recognised characters and formatting. The extension applies text-cleaning and number-repair rules to address common recognition issues.
+
+These include:
 
 - Broken spacing (`2 95` → `2.95`)
 - OCR noise removal
@@ -77,31 +82,37 @@ Processes extracted OCR text to address common recognition issues:
 
 1. Right-click an image and select the OCR extraction option.
 2. The content script initiates OCR processing using Tesseract.js.
-3. The extracted text is sent to the background service worker.
-4. The background script cleans the extracted text and identifies currency values using regular expressions.
-5. The currently implemented OCR handler selects the second detected currency value for conversion.
-6. The selected value is converted using the retrieved exchange rate.
-7. The converted result is displayed through the extension's popup overlay.
+3. Tesseract.js extracts the text from the selected image.
+4. The extracted text is sent to the background service worker.
+5. The background script cleans the extracted text and identifies currency values using regular expressions.
+6. The OCR handler selects the **first detected currency value** for conversion.
+7. The selected value is converted using the retrieved exchange rate.
+8. The converted result is displayed through the extension's popup overlay.
 
-**Current limitation:** When an image contains multiple currency values, the extension currently selects a specific detected match rather than allowing the user to choose which value to convert. Supporting selection from multiple detected values would be a potential future enhancement.
+**Current limitation:** When an image contains multiple currency values, the extension currently selects the first detected value rather than allowing the user to choose which value to convert. Selecting from multiple detected values is a potential future enhancement.
 
 ## Architecture
 
+The extension uses separate components to handle webpage interaction, background processing, user preferences, and OCR.
+
 - **Chrome Extension**
   - **Content Script**
-    - Text selection and webpage interaction
-    - Communication with the background service worker
-    - Displaying conversion results
+    - Detects selected text on webpages.
+    - Handles webpage interaction.
+    - Initiates OCR processing.
+    - Displays conversion results.
+    - Communicates with the background service worker.
   - **Background Service Worker**
-    - Message handling
-    - Currency parsing and OCR text processing
-    - Exchange-rate API communication
-    - Exchange-rate caching
-    - Context menu registration
+    - Handles messages between extension components.
+    - Parses currency values.
+    - Processes OCR-extracted text.
+    - Communicates with the exchange-rate API.
+    - Manages exchange-rate caching.
+    - Registers the image context menu.
   - **Popup**
-    - Currency preferences and settings
+    - Provides currency preferences and settings.
   - **OCR Integration**
-    - Tesseract.js text recognition
+    - Uses Tesseract.js for image-based text recognition.
 
 ## Installation
 
@@ -140,7 +151,7 @@ You can install the extension locally using Chrome Developer Mode.
 
 8. Pin the extension to your browser toolbar for convenient access.
 
-**Note:** After modifying the extension's source code, reload it from the Chrome Extensions page to apply the changes.
+**Note:** After modifying the extension's source code, reload it from the Chrome Extensions page to apply the changes. You may also need to refresh webpages where the content script is running.
 
 ## API Integration and Error Handling
 
@@ -149,11 +160,11 @@ The extension uses ExchangeRate-API to retrieve exchange rates and perform curre
 ### Conversion Workflow
 
 1. The background service worker receives a currency conversion request.
-2. The source currency is identified from the currency symbol.
+2. The source currency is identified from its currency symbol.
 3. The extension checks its local exchange-rate cache.
 4. If a valid cached rate is unavailable, it sends a request to ExchangeRate-API.
 5. The retrieved exchange rates are used to calculate the converted amount.
-6. The result is sent back to the content script for display.
+6. The converted result is sent to the content script for display.
 
 ### Exchange-Rate Caching
 
@@ -164,21 +175,32 @@ To reduce repeated API requests, the extension implements local caching using Ch
 - Cached rates remain valid for 30 minutes.
 - Once the cache expires, the extension fetches updated rates from the API.
 
-### Validation and Failure Scenarios
+### Validation and Failure Handling
 
 The current implementation includes the following checks:
 
-- **HTTP response validation:** Checks the API response status using `res.ok`.
-- **Target currency validation:** Verifies that the requested target currency exists in the returned exchange-rate data.
+- **HTTP response validation:** Checks the API response status using `response.ok`.
+- **API response validation:** Verifies that the exchange-rate data is present and has the expected structure.
+- **Target currency validation:** Checks whether the requested target currency exists in the retrieved exchange-rate data.
+- **Conversion validation:** Checks that the calculated conversion result is a valid number.
 - **OCR validation:** Displays a message when no valid currency values are detected in an image.
-- **API request failures:** Failed requests and network errors are propagated through rejected promises.
+- **Conversion failure handling:** Catches conversion errors and displays a generic error message to the user.
+- **Display failure handling:** Logs errors if the conversion result cannot be delivered to the content script.
 
-**Current limitation:** API and network errors are not yet consistently caught and displayed as user-friendly messages in the extension interface. Improved error handling and retry behaviour are potential future enhancements.
+**Current limitation:** Although conversion failures are caught and a user-friendly fallback message is displayed, more specific error messages and retry mechanisms could improve the experience.
+
+## Known Limitations
+
+- Image-based OCR currently converts only the first detected currency value.
+- Users cannot manually select a particular price when an image contains multiple currency values.
+- OCR accuracy depends on image quality, text clarity, and character recognition.
+- Currency identification currently relies on the supported currency symbols.
+- API and network failures are handled with a generic error message rather than detailed recovery guidance.
 
 ## Folder Structure
 
 ```text
-smart-currency-ocr-extension/
+currency-conversion-extension/
 ├── manifest.json
 ├── background.js
 ├── content.js
@@ -208,9 +230,10 @@ smart-currency-ocr-extension/
 ## Future Improvements
 
 - Allow users to select from multiple currency values detected through OCR.
-- Improve API error handling and provide user-friendly error messages.
-- Implement retry mechanisms for failed API requests.
 - Improve OCR accuracy when processing images containing multiple prices.
+- Provide more specific API and network error messages.
+- Implement retry mechanisms for failed API requests.
+- Improve the overall user experience and conversion feedback.
 
 ## Support the Project
 
