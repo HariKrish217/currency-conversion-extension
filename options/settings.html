@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Smart Currency AI — Settings</title>
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <h1>Smart Currency AI</h1>
+      <p class="subtitle">Local Ollama status &amp; preferences</p>
+    </header>
+
+    <section class="card">
+      <div class="card-row">
+        <h2>Ollama Status</h2>
+        <button id="check-btn" class="pill-btn" type="button">Check connection</button>
+      </div>
+      <div id="status-badge" class="status-badge">Checking…</div>
+      <p id="status-detail" class="muted"></p>
+
+      <div class="models-grid">
+        <div class="model-item">
+          <span class="label">Text model</span>
+          <span id="text-model-status" class="value">—</span>
+        </div>
+        <div class="model-item">
+          <span class="label">Vision model</span>
+          <span id="vision-model-status" class="value">—</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Default Configuration</h2>
+      <label class="field">
+        <span class="label">Ollama Base URL</span>
+        <input id="ollama-url" class="pill-input" type="url" value="http://localhost:11434">
+      </label>
+      <label class="field">
+        <span class="label">Target Currency</span>
+        <select id="target-currency" class="pill-input">
+          <option value="USD">USD</option>
+          <option value="INR">INR</option>
+          <option value="EUR">EUR</option>
+          <option value="GBP">GBP</option>
+          <option value="JPY">JPY</option>
+          <option value="CAD">CAD</option>
+          <option value="AUD">AUD</option>
+          <option value="SGD">SGD</option>
+        </select>
+      </label>
+      <div class="actions">
+        <button id="save-btn" class="pill-btn primary" type="button">Save settings</button>
+        <span id="save-msg" class="muted"></span>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="settings.js"></script>
+</body>
+</html>
