@@ -9,6 +9,7 @@
  */
 
 import { checkAvailability } from "./services/ai-service.js";
+import { runCurrencyAssistant } from "./services/assistant-service.js";
 import {
   applyManualCurrencyOverride,
   convertAmount,
@@ -23,6 +24,7 @@ import {
   correctOCRWithAI,
   extractPricesFromOCR
 } from "./services/ocr-service.js";
+import { extractAllPrices } from "./utils/currency-parser.js";
 
 // ===================================================
 // EXTENSION INSTALLATION
@@ -36,6 +38,13 @@ chrome.runtime.onInstalled.addListener(() => {
       id: "tesseract-ocr",
       title: "Extract & Convert Price (Tesseract OCR)",
       contexts: ["image"]
+    });
+
+    // Phase 4: Opt-in context menu for multi-price text blocks
+    chrome.contextMenus.create({
+      id: "extract-block-prices",
+      title: "Smart Currency AI: Extract prices from selection",
+      contexts: ["selection"]
     });
   });
 
@@ -123,6 +132,48 @@ async function handleOCRText(rawText, tabId) {
 }
 
 // ===================================================
+// SMART BLOCK EXTRACTION (OPT-IN CONTEXT MENU)
+// ===================================================
+
+async function handleBlockExtraction(blockText, tabId) {
+  try {
+    const prices = extractAllPrices(blockText);
+    if (prices.length === 0) {
+      await showResult(tabId, "No valid prices found in selection.");
+      return { ok: true, results: [] };
+    }
+
+    const target = await getTargetCurrency();
+    const resolvedPrices = [];
+
+    for (const price of prices) {
+      const detection = await detectCurrencyContext(price, blockText);
+      resolvedPrices.push({
+        ...price,
+        from: detection.detectedCurrency,
+        confidence: detection.confidence,
+        reason: detection.reason
+      });
+    }
+
+    const converted = await convertMultiplePrices(resolvedPrices, target);
+    const lines = converted.map((item) => {
+      if (item.error) return `${item.raw} -> Error (${item.error})`;
+      const staleTag = item.stale ? " (cached)" : "";
+      const codeNote = item.ambiguous ? ` [${item.from}]` : "";
+      return `${item.raw}${codeNote} = ${item.formatted}${staleTag}`;
+    });
+
+    await showResult(tabId, lines.join("\n"));
+    return { ok: true, results: converted };
+  } catch (error) {
+    console.error("Block extraction failed:", error);
+    await showResult(tabId, "Unable to extract prices from selection.");
+    return { ok: false, error: error.message };
+  }
+}
+
+// ===================================================
 // MESSAGE HANDLING
 // ===================================================
 
@@ -190,6 +241,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
+  // Phase 4: Smart webpage block extraction
+  if (msg.type === "EXTRACT_BLOCK_PRICES") {
+    handleBlockExtraction(msg.text || "", tabId)
+      .then((res) => sendResponse(res))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  // Phase 4: Natural-language currency assistant
+  if (msg.type === "ASSISTANT_QUERY") {
+    runCurrencyAssistant(msg.query || "", { defaultTarget: msg.targetCurrency })
+      .then((result) => sendResponse(result))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
   return false;
 });
 
@@ -207,5 +274,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
       .catch((error) => {
         console.error("Unable to initiate OCR:", error);
       });
+  } else if (info.menuItemId === "extract-block-prices" && tab?.id && info.selectionText) {
+    void handleBlockExtraction(info.selectionText, tab.id);
   }
 });

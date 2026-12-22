@@ -1,32 +1,52 @@
+/**
+ * Smart Currency AI — Content Script (Phase 4)
+ *
+ * Smart webpage extraction rules:
+ * - On mouseup: ONLY triggers for short, clean single-price selections (no noisy popups on normal text).
+ * - Multi-price blocks are extracted via opt-in right-click context menu ("Extract prices from selection").
+ * - Toast UI follows the Airbnb design tokens (#FFFFFF, #222222, #DDDDDD, #FF385C, tabular-nums).
+ */
+
+const CLEAN_PRICE_REGEX =
+  /^(?:(?:USD|INR|EUR|GBP|JPY|CNY|CAD|AUD|SGD|AED|CHF|NZD|HKD|PKR|LKR|NPR|MXN|KRW)\s*\d[\d,]*(?:\.\d{1,2})?|(?:Rs\.?|[₹$€£¥])\s*\d[\d,]*(?:\.\d{1,2})?|\d[\d,]*(?:\.\d{1,2})?\s*(?:USD|INR|EUR|GBP|JPY|CNY|CAD|AUD|SGD|AED|CHF|NZD|HKD|PKR|LKR|NPR|MXN|KRW))$/i;
+
+const MAX_CLEAN_SELECTION_LENGTH = 40;
+
+/**
+ * Returns true only when the selection is a clean, standalone price value.
+ *
+ * @param {string} text
+ * @returns {boolean}
+ */
+function isCleanPriceSelection(text) {
+  if (typeof text !== "string") return false;
+  const trimmed = text.trim();
+  if (!trimmed || trimmed.length > MAX_CLEAN_SELECTION_LENGTH) return false;
+  if (trimmed.includes("\n")) return false;
+  return CLEAN_PRICE_REGEX.test(trimmed);
+}
 
 // ---------------------------------------------------------
-// DETECT TEXT SELECTION
-
+// DETECT CLEAN PRICE SELECTION ONLY ON MOUSEUP
 document.addEventListener("mouseup", () => {
-    const selected = window.getSelection()?.toString().trim();
+  const selected = window.getSelection()?.toString().trim();
+  if (!isCleanPriceSelection(selected)) return;
 
-    if (!selected) return;
-
-    console.log("Selected text:", selected);
-
-    chrome.runtime.sendMessage({
-        type: "TEXT_SELECTED",
-        text: selected
+  chrome.runtime
+    .sendMessage({
+      type: "TEXT_SELECTED",
+      text: selected
     })
-    .then(response => {
-        console.log("Background response:", response);
-    })
-    .catch(error => {
-        console.error("Message communication failed:", error);
+    .catch((error) => {
+      console.error("Message communication failed:", error);
     });
 });
 
 // ---------------------------------------------------------
 // LISTEN FOR BACKGROUND MESSAGES
-chrome.runtime.onMessage.addListener(async (msg) => { 
-
+chrome.runtime.onMessage.addListener((msg) => {
   if (msg.type === "RUN_TESSERACT") {
-    await handleOCR(msg.imageUrl);
+    void handleOCR(msg.imageUrl);
   }
 
   if (msg.type === "SHOW_POPUP") {
@@ -35,31 +55,29 @@ chrome.runtime.onMessage.addListener(async (msg) => {
 });
 
 // ---------------------------------------------------------
-// OCR HANDLER 
+// OCR HANDLER
 async function handleOCR(imageUrl) {
-  showPopup("Scanning image...");
+  showPopup("Scanning image…");
 
   try {
     const base64 = await imageToBase64(imageUrl);
 
     const result = await Tesseract.recognize(base64, "eng", {
-      logger: m => console.log("OCR:", m)
+      logger: (m) => console.log("OCR:", m)
     });
 
     if (!result || !result.data || !result.data.text) {
-      showPopup("Could not read text.");
+      showPopup("Could not read text from image.");
       return;
     }
 
     const text = result.data.text.trim();
     console.log("OCR Result:", text);
 
-
     chrome.runtime.sendMessage({
       type: "OCR_TEXT",
       text
     });
-
   } catch (err) {
     console.error("OCR Error:", err);
     showPopup("OCR failed.");
@@ -67,39 +85,96 @@ async function handleOCR(imageUrl) {
 }
 
 // ---------------------------------------------------------
-// Convert IMAGE URL → BASE64
+// Convert IMAGE URL -> BASE64
 async function imageToBase64(url) {
-  const res = await fetch(url); 
+  const res = await fetch(url);
   const blob = await res.blob();
 
-  return new Promise(resolve => {
+  return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onloadend = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("Failed to read image blob."));
     reader.readAsDataURL(blob);
   });
 }
 
 // ---------------------------------------------------------
-// Popup UI
+// Airbnb-styled floating toast UI
 function showPopup(text) {
+  const existing = document.getElementById("smart-currency-ai-toast");
+  if (existing) existing.remove();
+
   const popup = document.createElement("div");
-  popup.innerText = text;
+  popup.id = "smart-currency-ai-toast";
+
+  const lines = String(text || "").split("\n").filter(Boolean);
+  const isMultiline = lines.length > 1;
+
+  const header = document.createElement("div");
+  Object.assign(header.style, {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "12px",
+    marginBottom: isMultiline ? "8px" : "0"
+  });
+
+  const body = document.createElement("div");
+  body.textContent = text;
+  Object.assign(body.style, {
+    whiteSpace: "pre-line",
+    fontSize: "14px",
+    fontWeight: "600",
+    lineHeight: "1.45",
+    color: "#222222",
+    fontVariantNumeric: "tabular-nums"
+  });
+
+  const badge = document.createElement("span");
+  badge.textContent = "Smart Currency AI";
+  Object.assign(badge.style, {
+    fontSize: "11px",
+    fontWeight: "600",
+    color: "#FF385C",
+    letterSpacing: "0.01em"
+  });
+
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.textContent = "×";
+  closeBtn.setAttribute("aria-label", "Close");
+  Object.assign(closeBtn.style, {
+    border: "none",
+    background: "transparent",
+    color: "#6A6A6A",
+    fontSize: "16px",
+    lineHeight: "1",
+    cursor: "pointer",
+    padding: "0 2px"
+  });
+  closeBtn.addEventListener("click", () => popup.remove());
+
+  header.appendChild(badge);
+  header.appendChild(closeBtn);
+  popup.appendChild(header);
+  popup.appendChild(body);
 
   Object.assign(popup.style, {
     position: "fixed",
     top: "20px",
     right: "20px",
-    padding: "14px 18px",
-    background: "rgba(30,30,30,0.9)",
-    color: "#fff",
-    fontSize: "15px",
-    fontFamily: "Arial, sans-serif",
-    borderRadius: "10px",
-    boxShadow: "0 6px 18px rgba(0,0,0,0.3)",
-    zIndex: "999999",
+    maxWidth: "340px",
+    padding: "12px 16px",
+    background: "#FFFFFF",
+    border: "1px solid #DDDDDD",
+    color: "#222222",
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+    borderRadius: "14px",
+    boxShadow: "0 1px 2px rgba(0,0,0,0.06), 0 4px 12px rgba(0,0,0,0.08), 0 12px 24px rgba(0,0,0,0.06)",
+    zIndex: "2147483647",
     opacity: "0",
-    transform: "translateY(-10px)",
-    transition: "all 0.25s ease"
+    transform: "translateY(-8px)",
+    transition: "opacity 0.2s ease, transform 0.2s ease"
   });
 
   document.body.appendChild(popup);
@@ -109,12 +184,11 @@ function showPopup(text) {
     popup.style.transform = "translateY(0)";
   });
 
+  const duration = isMultiline ? 7000 : 3500;
   setTimeout(() => {
+    if (!popup.isConnected) return;
     popup.style.opacity = "0";
-    popup.style.transform = "translateY(-10px)";
-    setTimeout(() => popup.remove(), 250);
-  }, 3000);
+    popup.style.transform = "translateY(-8px)";
+    setTimeout(() => popup.remove(), 220);
+  }, duration);
 }
-
-// Debug
-console.log("Is Tesseract available?", window.Tesseract);
