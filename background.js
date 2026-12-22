@@ -31,7 +31,25 @@ import {
   correctOCRWithAI,
   extractPricesFromOCR
 } from "./services/ocr-service.js";
-import { extractAllPrices } from "./utils/currency-parser.js";
+import { extractAllPrices, parseCurrency } from "./utils/currency-parser.js";
+
+const HISTORY_KEY = "conversion_history";
+const MAX_HISTORY_ITEMS = 10;
+
+async function recordHistory(entry) {
+  try {
+    const stored = await chrome.storage.local.get(HISTORY_KEY);
+    const list = Array.isArray(stored[HISTORY_KEY]) ? stored[HISTORY_KEY] : [];
+    const next = [
+      { ...entry, timestamp: Date.now() },
+      ...list
+    ].slice(0, MAX_HISTORY_ITEMS);
+    await chrome.storage.local.set({ [HISTORY_KEY]: next });
+    return next;
+  } catch {
+    return [];
+  }
+}
 
 // ===================================================
 // EXTENSION INSTALLATION
@@ -114,7 +132,15 @@ async function handleTextSelection(text) {
     }
 
     const suffix = result.stale ? " (cached)" : "";
-    return { ok: true, formatted: `${result.formatted}${suffix}` };
+    const formatted = `${result.formatted}${suffix}`;
+    void recordHistory({
+      input: result.raw,
+      output: formatMoney(result.converted, result.to),
+      from: result.from,
+      to: result.to,
+      source: "selection"
+    });
+    return { ok: true, formatted };
   } catch (error) {
     console.error("Currency conversion failed:", error);
     return {
@@ -330,6 +356,66 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       sendResponse({ ok: false, error: err.message });
     }
     return false;
+  }
+
+  // Phase 8: Quick convert with context-aware ambiguity metadata + history
+  if (msg.type === "PARSE_QUICK_CONVERT") {
+    (async () => {
+      const text = String(msg.text || "").trim();
+      const parsed = parseCurrency(text);
+      if (!parsed) {
+        return { ok: false, error: "No valid price found. Try e.g. $49.99 or ₹2,099." };
+      }
+
+      const detection = await detectCurrencyContext(parsed, text);
+      const target = (msg.targetCurrency || (await getTargetCurrency())).toUpperCase();
+      const conv = await convertAmount(parsed.amount, detection.detectedCurrency, target);
+      const formatted = formatMoney(conv.converted, target);
+
+      await recordHistory({
+        input: parsed.raw,
+        output: formatted,
+        from: detection.detectedCurrency,
+        to: target,
+        source: "popup"
+      });
+
+      return {
+        ok: true,
+        parsed,
+        detection,
+        conversion: { ...conv, formatted }
+      };
+    })()
+      .then((payload) => sendResponse(payload))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  // Phase 8: Recent conversion history
+  if (msg.type === "GET_CONVERSION_HISTORY") {
+    chrome.storage.local
+      .get(HISTORY_KEY)
+      .then((stored) =>
+        sendResponse({ ok: true, history: Array.isArray(stored[HISTORY_KEY]) ? stored[HISTORY_KEY] : [] })
+      )
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  if (msg.type === "CLEAR_CONVERSION_HISTORY") {
+    chrome.storage.local
+      .set({ [HISTORY_KEY]: [] })
+      .then(() => sendResponse({ ok: true }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  if (msg.type === "ADD_CONVERSION_HISTORY" && msg.entry) {
+    recordHistory(msg.entry)
+      .then((history) => sendResponse({ ok: true, history }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
   }
 
   // Fallback image fetch for OCR when page CORS blocks content-script fetch

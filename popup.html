@@ -52,6 +52,23 @@
         </div>
       </label>
       <div id="quick-result" class="result-box hidden"></div>
+      <div id="quick-ambiguity-box" class="ambiguity-box hidden">
+        <div class="ambiguity-head">
+          <span id="quick-conf-badge" class="mini-badge warn">Ambiguous</span>
+          <select id="quick-override-select" class="pill-input compact override-select" aria-label="Override currency"></select>
+        </div>
+        <p id="quick-reason" class="helper"></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-head">
+        <span class="label">Recent conversions</span>
+        <button id="history-clear-btn" class="pill-btn small" type="button">Clear</button>
+      </div>
+      <div id="history-list" class="history-list">
+        <div class="helper">No conversions yet.</div>
+      </div>
     </div>
   </section>
 
@@ -139,6 +156,27 @@
             <span class="label">Total</span>
             <input id="bill-total" class="pill-input compact" type="number" step="0.01">
           </label>
+        </div>
+
+        <div id="bill-items-section" class="bill-items-section">
+          <div class="section-head">
+            <span class="label">Line items</span>
+            <button id="bill-add-item-btn" class="pill-btn small" type="button">+ Item</button>
+          </div>
+          <div class="table-wrap">
+            <table class="items-table">
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th>Qty</th>
+                  <th>Unit</th>
+                  <th>Total</th>
+                  <th id="bill-conv-col" class="hidden">Conv</th>
+                </tr>
+              </thead>
+              <tbody id="bill-items-body"></tbody>
+            </table>
+          </div>
         </div>
 
         <div id="bill-conversion-result" class="result-box hidden"></div>

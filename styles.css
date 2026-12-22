@@ -413,3 +413,121 @@ body {
 .hidden {
   display: none !important;
 }
+
+/* Phase 8: Ambiguity override box, history list, and editable bill line items */
+.ambiguity-box {
+  margin-top: 8px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: #FFF8E1;
+  border: 1px solid #FDE68A;
+}
+
+.ambiguity-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.override-select {
+  width: auto;
+  min-width: 82px;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.history-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.history-pair {
+  font-weight: 600;
+}
+
+.history-meta {
+  font-size: 10px;
+  color: var(--ink-secondary);
+}
+
+.bill-items-section {
+  margin-top: 10px;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.items-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.items-table th {
+  text-align: left;
+  padding: 5px 6px;
+  background: var(--surface-alt);
+  color: var(--ink-secondary);
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+}
+
+.items-table td {
+  padding: 4px;
+  border-bottom: 1px solid #EEEEEE;
+}
+
+.items-table tr:last-child td {
+  border-bottom: none;
+}
+
+.items-table tr.row-conflict td {
+  background: #FDECEA;
+}
+
+.cell-input {
+  width: 100%;
+  min-width: 40px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 3px 4px;
+  font-size: 11px;
+  color: var(--ink);
+  background: transparent;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.cell-input:focus {
+  border-color: var(--accent);
+  background: var(--bg);
+  outline: none;
+}
+
+.cell-input.name {
+  min-width: 95px;
+}
+
+.conv-cell {
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--ink);
+  padding: 4px 6px !important;
+}

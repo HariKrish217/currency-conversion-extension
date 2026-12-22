@@ -60,29 +60,134 @@ function refreshAIStatus() {
 refreshAIStatus();
 
 // ===================================================
-// TAB 1: QUICK CONVERT
+// TAB 1: QUICK CONVERT + AMBIGUITY OVERRIDE + HISTORY
 // ===================================================
 const quickInput = document.getElementById("quick-input");
 const quickBtn = document.getElementById("quick-btn");
 const quickResult = document.getElementById("quick-result");
+const quickAmbiguityBox = document.getElementById("quick-ambiguity-box");
+const quickConfBadge = document.getElementById("quick-conf-badge");
+const quickOverrideSelect = document.getElementById("quick-override-select");
+const quickReason = document.getElementById("quick-reason");
+const historyList = document.getElementById("history-list");
+const historyClearBtn = document.getElementById("history-clear-btn");
 
-quickBtn.addEventListener("click", () => {
-  const q = quickInput.value.trim();
-  if (!q) return;
+let lastQuickContext = null;
+
+function renderHistory(items) {
+  historyList.innerHTML = "";
+  if (!Array.isArray(items) || items.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "helper";
+    empty.textContent = "No conversions yet.";
+    historyList.appendChild(empty);
+    return;
+  }
+
+  for (const item of items) {
+    const row = document.createElement("div");
+    row.className = "history-item";
+
+    const pair = document.createElement("span");
+    pair.className = "history-pair";
+    pair.textContent = `${item.input} = ${item.output}`;
+
+    const meta = document.createElement("span");
+    meta.className = "history-meta";
+    meta.textContent = item.from ? `${item.from}→${item.to}` : (item.source || "");
+
+    row.appendChild(pair);
+    row.appendChild(meta);
+    historyList.appendChild(row);
+  }
+}
+
+function loadHistory() {
+  chrome.runtime.sendMessage({ type: "GET_CONVERSION_HISTORY" }, (res) => {
+    if (!chrome.runtime.lastError && res?.ok) {
+      renderHistory(res.history);
+    }
+  });
+}
+
+historyClearBtn.addEventListener("click", () => {
+  chrome.runtime.sendMessage({ type: "CLEAR_CONVERSION_HISTORY" }, () => {
+    renderHistory([]);
+  });
+});
+
+function renderAmbiguity(detection, amount) {
+  if (!detection?.ambiguous) {
+    quickAmbiguityBox.classList.add("hidden");
+    return;
+  }
+  quickAmbiguityBox.classList.remove("hidden");
+  const pct = Math.round((detection.confidence ?? 0) * 100);
+  quickConfBadge.textContent = `${detection.detectedCurrency} · ${pct}% conf`;
+  quickReason.textContent = detection.reason || "";
+
+  quickOverrideSelect.innerHTML = "";
+  const codes = Array.isArray(detection.possibleCodes) && detection.possibleCodes.length > 0
+    ? detection.possibleCodes
+    : [detection.detectedCurrency];
+  for (const code of codes) {
+    const opt = document.createElement("option");
+    opt.value = code;
+    opt.textContent = code;
+    if (code === detection.detectedCurrency) opt.selected = true;
+    quickOverrideSelect.appendChild(opt);
+  }
+
+  lastQuickContext = { detection, amount };
+}
+
+quickOverrideSelect.addEventListener("change", () => {
+  if (!lastQuickContext) return;
+  const overrideCode = quickOverrideSelect.value;
+  chrome.runtime.sendMessage(
+    {
+      type: "CONVERT_WITH_OVERRIDE",
+      detection: lastQuickContext.detection,
+      amount: lastQuickContext.amount,
+      overrideCode,
+      to: picker.value
+    },
+    (res) => {
+      if (chrome.runtime.lastError || !res?.ok) return;
+      quickResult.textContent = `${quickInput.value.trim()} (${overrideCode}) = ${res.conversion.formatted}`;
+      renderAmbiguity(res.detection, lastQuickContext.amount);
+    }
+  );
+});
+
+function runQuickConvert() {
+  const text = quickInput.value.trim();
+  if (!text) return;
   quickResult.classList.remove("hidden");
   quickResult.textContent = "Converting…";
+  quickAmbiguityBox.classList.add("hidden");
 
   chrome.runtime.sendMessage(
-    { type: "ASSISTANT_QUERY", query: `convert ${q} to ${picker.value}`, targetCurrency: picker.value },
+    { type: "PARSE_QUICK_CONVERT", text, targetCurrency: picker.value },
     (res) => {
       if (chrome.runtime.lastError || !res?.ok) {
         quickResult.textContent = res?.error || "Could not convert value.";
         return;
       }
-      quickResult.textContent = res.summary;
+      const staleNote = res.conversion.stale ? " (cached)" : "";
+      quickResult.textContent = `${res.parsed.raw} = ${res.conversion.formatted}${staleNote}`;
+      renderAmbiguity(res.detection, res.parsed.amount);
+      loadHistory();
     }
   );
+}
+
+quickBtn.addEventListener("click", runQuickConvert);
+quickInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") runQuickConvert();
 });
+
+loadHistory();
 
 // ===================================================
 // TAB 2: NATURAL-LANGUAGE ASSISTANT
@@ -263,8 +368,63 @@ const billConvResult = document.getElementById("bill-conversion-result");
 const billRecalcBtn = document.getElementById("bill-recalc-btn");
 const billCsvBtn = document.getElementById("bill-csv-btn");
 const billJsonBtn = document.getElementById("bill-json-btn");
+const billItemsBody = document.getElementById("bill-items-body");
+const billConvCol = document.getElementById("bill-conv-col");
+const billAddItemBtn = document.getElementById("bill-add-item-btn");
 
 let currentBill = null;
+
+function createItemRow(item, showConv) {
+  const tr = document.createElement("tr");
+  if (Array.isArray(item.flags) && item.flags.includes("conflict")) {
+    tr.classList.add("row-conflict");
+  }
+
+  const makeInput = (cls, type, val) => {
+    const td = document.createElement("td");
+    const input = document.createElement("input");
+    input.type = type;
+    input.className = `cell-input ${cls}`;
+    if (type === "number") input.step = "0.01";
+    input.value = val ?? "";
+    td.appendChild(input);
+    tr.appendChild(td);
+    return input;
+  };
+
+  makeInput("name", "text", item.name ?? "");
+  makeInput("qty", "number", item.qty ?? "");
+  makeInput("unit", "number", item.unit_price ?? "");
+  makeInput("total", "number", item.line_total ?? "");
+
+  if (showConv) {
+    const td = document.createElement("td");
+    td.className = "conv-cell";
+    td.textContent = item.converted_line_total ?? "—";
+    tr.appendChild(td);
+  }
+
+  return tr;
+}
+
+function collectEditedItems() {
+  const rows = Array.from(billItemsBody.querySelectorAll("tr"));
+  const parseOrNull = (v) => (v === "" ? null : Number(v));
+  return rows.map((tr) => ({
+    name: tr.querySelector(".name")?.value.trim() || null,
+    qty: parseOrNull(tr.querySelector(".qty")?.value ?? ""),
+    unit_price: parseOrNull(tr.querySelector(".unit")?.value ?? ""),
+    line_total: parseOrNull(tr.querySelector(".total")?.value ?? ""),
+    unreadable: false
+  }));
+}
+
+billAddItemBtn.addEventListener("click", () => {
+  const showConv = Boolean(currentBill?.conversion);
+  billItemsBody.appendChild(
+    createItemRow({ name: "", qty: 1, unit_price: "", line_total: "" }, showConv)
+  );
+});
 
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -318,6 +478,13 @@ function renderBill(bill) {
     }
   }
 
+  const showConv = Boolean(bill.conversion);
+  billConvCol.classList.toggle("hidden", !showConv);
+  billItemsBody.innerHTML = "";
+  for (const item of bill.items || []) {
+    billItemsBody.appendChild(createItemRow(item, showConv));
+  }
+
   if (bill.conversion?.formattedTotal) {
     billConvResult.textContent = `Converted total (${bill.conversion.from} → ${bill.conversion.to}): ${bill.conversion.formattedTotal}`;
     billConvResult.classList.remove("hidden");
@@ -368,6 +535,7 @@ billRecalcBtn.addEventListener("click", () => {
       bill: currentBill,
       edits: {
         currency: billCurrency.value.trim().toUpperCase() || null,
+        items: collectEditedItems(),
         subtotal: parseOrNull(billSubtotal.value),
         tax: parseOrNull(billTax.value),
         discount: parseOrNull(billDiscount.value),
