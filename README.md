@@ -47,11 +47,11 @@ A privacy-first Chrome Extension (Manifest V3) that converts currencies from web
 
 ## Screenshots
 
-### Extension Popup
-![Extension Popup](images/Screenshot%202025-12-06%20122550.png)
+### Extension Popup (v2.0 — Dual AI)
+![Extension Popup](images/Screenshot%202026-12-22%20121857.png)
 
 ### Text Selection Currency Conversion
-![Text Selection Conversion](images/Screenshot%202026-11-19%20180650.png)
+![Text Selection Conversion](images/Screenshot%202026-12-22%20121839.png)
 
 ### Image-Based OCR Conversion
 ![OCR Conversion](images/Screenshot%202026-11-19%20180615.png)
