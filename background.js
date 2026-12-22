@@ -65,11 +65,35 @@ chrome.runtime.onInstalled.addListener(() => {
 // DISPLAY RESULT IN CONTENT SCRIPT
 // ===================================================
 
+async function ensureContentScript(tabId, includeTesseract = false) {
+  const files = includeTesseract
+    ? ["tesseract.min.js", "content.js"]
+    : ["content.js"];
+  await chrome.scripting.executeScript({
+    target: { tabId },
+    files
+  });
+}
+
+async function sendToTabWithRetry(tabId, message, includeTesseract = false) {
+  try {
+    await chrome.tabs.sendMessage(tabId, message);
+  } catch (err) {
+    const msg = err?.message || "";
+    if (msg.includes("Receiving end does not exist") || msg.includes("Could not establish connection")) {
+      await ensureContentScript(tabId, includeTesseract);
+      await chrome.tabs.sendMessage(tabId, message);
+      return;
+    }
+    throw err;
+  }
+}
+
 async function showResult(tabId, value) {
   if (!tabId) return;
 
   try {
-    await chrome.tabs.sendMessage(tabId, {
+    await sendToTabWithRetry(tabId, {
       type: "SHOW_POPUP",
       value
     });
@@ -308,6 +332,29 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return false;
   }
 
+  // Fallback image fetch for OCR when page CORS blocks content-script fetch
+  if (msg.type === "FETCH_IMAGE_BASE64" && msg.url) {
+    fetch(msg.url)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.blob();
+      })
+      .then(async (blob) => {
+        const buf = await blob.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let binary = "";
+        for (let i = 0; i < bytes.byteLength; i++) {
+          binary += String.fromCharCode(bytes[i]);
+        }
+        sendResponse({
+          ok: true,
+          dataUrl: `data:${blob.type || "image/png"};base64,${btoa(binary)}`
+        });
+      })
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
   return false;
 });
 
@@ -317,14 +364,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === "tesseract-ocr" && tab?.id) {
-    chrome.tabs
-      .sendMessage(tab.id, {
+    sendToTabWithRetry(
+      tab.id,
+      {
         type: "RUN_TESSERACT",
         imageUrl: info.srcUrl
-      })
-      .catch((error) => {
-        console.error("Unable to initiate OCR:", error);
-      });
+      },
+      true
+    ).catch((error) => {
+      console.error("Unable to initiate OCR:", error);
+    });
   } else if (info.menuItemId === "extract-block-prices" && tab?.id && info.selectionText) {
     void handleBlockExtraction(info.selectionText, tab.id);
   }

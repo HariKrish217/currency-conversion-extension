@@ -103,22 +103,39 @@ async function handleOCR(imageUrl) {
     });
   } catch (err) {
     console.error("OCR Error:", err);
-    showPopup("OCR failed.");
+    const reason = err?.message || "unknown error";
+    if (/failed to fetch|cors|network|tainted/i.test(reason)) {
+      showPopup("OCR blocked by site CORS. Save the image and upload it in the popup's Bill tab.");
+    } else {
+      showPopup(`OCR failed: ${reason}`);
+    }
   }
 }
 
 // ---------------------------------------------------------
-// Convert IMAGE URL -> BASE64
+// Convert IMAGE URL -> BASE64 (with background worker fallback for CORS)
 async function imageToBase64(url) {
-  const res = await fetch(url);
-  const blob = await res.blob();
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
 
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => resolve(reader.result);
-    reader.onerror = () => reject(new Error("Failed to read image blob."));
-    reader.readAsDataURL(blob);
-  });
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error("Failed to read image blob."));
+      reader.readAsDataURL(blob);
+    });
+  } catch (directErr) {
+    const fallback = await chrome.runtime.sendMessage({
+      type: "FETCH_IMAGE_BASE64",
+      url
+    });
+    if (fallback?.ok && fallback.dataUrl) {
+      return fallback.dataUrl;
+    }
+    throw directErr;
+  }
 }
 
 // ---------------------------------------------------------
