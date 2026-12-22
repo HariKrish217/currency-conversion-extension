@@ -10,11 +10,19 @@
 
 import { checkAvailability } from "./services/ai-service.js";
 import {
+  applyManualCurrencyOverride,
+  convertAmount,
   convertMultiplePrices,
   convertTextSelection,
+  detectCurrencyContext,
+  formatMoney,
   getTargetCurrency
 } from "./services/currency-service.js";
-import { extractPricesFromOCR } from "./services/ocr-service.js";
+import {
+  applyOCRChanges,
+  correctOCRWithAI,
+  extractPricesFromOCR
+} from "./services/ocr-service.js";
 
 // ===================================================
 // EXTENSION INSTALLATION
@@ -138,6 +146,48 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .then((status) => sendResponse({ ok: true, status }))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true; // keep message channel open for async response
+  }
+
+  // Phase 3: Intelligent OCR correction with per-change diff & numeric guardrails
+  if (msg.type === "CORRECT_OCR_AI") {
+    correctOCRWithAI(msg.text || "")
+      .then((result) => sendResponse({ ok: true, result }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  // Phase 3: Apply user accept/reject decisions to OCR changes
+  if (msg.type === "APPLY_OCR_CHANGES") {
+    const applied = applyOCRChanges(msg.baseText || "", msg.changes || [], msg.decisions || {});
+    sendResponse({ ok: true, text: applied });
+    return false;
+  }
+
+  // Phase 3: Context-aware currency detection for ambiguous $, ¥, Rs
+  if (msg.type === "DETECT_CURRENCY_CONTEXT") {
+    detectCurrencyContext(msg.price, msg.contextText || "")
+      .then((detection) => sendResponse({ ok: true, detection }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  // Phase 3: Manual currency override conversion
+  if (msg.type === "CONVERT_WITH_OVERRIDE") {
+    (async () => {
+      const overridden = applyManualCurrencyOverride(msg.detection || {}, msg.overrideCode);
+      const target = (msg.to || (await getTargetCurrency())).toUpperCase();
+      const conv = await convertAmount(msg.amount, overridden.detectedCurrency, target);
+      return {
+        detection: overridden,
+        conversion: {
+          ...conv,
+          formatted: formatMoney(conv.converted, target)
+        }
+      };
+    })()
+      .then((payload) => sendResponse({ ok: true, ...payload }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
   }
 
   return false;
