@@ -11,6 +11,13 @@
 import { checkAvailability } from "./services/ai-service.js";
 import { runCurrencyAssistant } from "./services/assistant-service.js";
 import {
+  analyzeBillDocument,
+  applyBillEdits,
+  convertBill,
+  exportBillToCSV,
+  exportBillToJSON
+} from "./services/document-service.js";
+import {
   applyManualCurrencyOverride,
   convertAmount,
   convertMultiplePrices,
@@ -255,6 +262,50 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .then((result) => sendResponse(result))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;
+  }
+
+  // Phase 5: Bill / Invoice / Receipt dual-source analysis
+  if (msg.type === "ANALYZE_BILL") {
+    analyzeBillDocument({
+      ocrText: msg.ocrText || "",
+      imageDataUrl: msg.imageDataUrl || null,
+      targetCurrency: msg.targetCurrency
+    })
+      .then((bill) => sendResponse({ ok: true, bill }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  // Phase 5: Manual bill edit + re-reconciliation
+  if (msg.type === "EDIT_BILL") {
+    try {
+      const updated = applyBillEdits(msg.bill || {}, msg.edits || {});
+      sendResponse({ ok: true, bill: updated });
+    } catch (err) {
+      sendResponse({ ok: false, error: err.message });
+    }
+    return false;
+  }
+
+  // Phase 5: Full-bill conversion (original + converted)
+  if (msg.type === "CONVERT_BILL") {
+    convertBill(msg.bill || {}, msg.targetCurrency)
+      .then((bill) => sendResponse({ ok: true, bill }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  // Phase 5: CSV / JSON export
+  if (msg.type === "EXPORT_BILL") {
+    try {
+      const format = String(msg.format || "json").toLowerCase();
+      const content =
+        format === "csv" ? exportBillToCSV(msg.bill || {}) : exportBillToJSON(msg.bill || {});
+      sendResponse({ ok: true, format, content });
+    } catch (err) {
+      sendResponse({ ok: false, error: err.message });
+    }
+    return false;
   }
 
   return false;
