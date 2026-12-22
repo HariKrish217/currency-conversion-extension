@@ -54,7 +54,7 @@ A privacy-first Chrome Extension (Manifest V3) that converts currencies from web
 ![Text Selection Conversion](images/Screenshot%202026-12-22%20121839.png)
 
 ### Image-Based OCR Conversion
-![OCR Conversion](images/Screenshot%202026-11-19%20180615.png)
+![OCR Conversion](images/Screenshot%202026-12-22%20122518.png)
 
 ## Local Ollama Setup
 
