@@ -82,22 +82,21 @@ async function showResult(tabId, value) {
 // TEXT SELECTION CONVERSION
 // ===================================================
 
-async function handleTextSelection(text, tabId) {
+async function handleTextSelection(text) {
   try {
     const result = await convertTextSelection(text);
     if (!result) {
-      await showResult(tabId, "No valid currency value found.");
-      return;
+      return { ok: false, message: "No valid currency value found." };
     }
 
     const suffix = result.stale ? " (cached)" : "";
-    await showResult(tabId, `${result.formatted}${suffix}`);
+    return { ok: true, formatted: `${result.formatted}${suffix}` };
   } catch (error) {
     console.error("Currency conversion failed:", error);
-    await showResult(
-      tabId,
-      "Unable to convert currency. Check your internet connection and try again."
-    );
+    return {
+      ok: false,
+      message: "Unable to convert currency. Check your internet connection and try again."
+    };
   }
 }
 
@@ -188,9 +187,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const tabId = sender.tab?.id;
 
   if (msg.type === "TEXT_SELECTED") {
-    void handleTextSelection(msg.text, tabId);
-    sendResponse({ ok: true });
-    return false;
+    handleTextSelection(msg.text)
+      .then((res) => sendResponse(res))
+      .catch((err) => sendResponse({ ok: false, message: err.message }));
+    return true;
   }
 
   if (msg.type === "OCR_TEXT") {

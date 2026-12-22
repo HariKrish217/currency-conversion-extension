@@ -8,9 +8,23 @@
  */
 
 const CLEAN_PRICE_REGEX =
-  /^(?:(?:USD|INR|EUR|GBP|JPY|CNY|CAD|AUD|SGD|AED|CHF|NZD|HKD|PKR|LKR|NPR|MXN|KRW)\s*\d[\d,]*(?:\.\d{1,2})?|(?:Rs\.?|[₹$€£¥])\s*\d[\d,]*(?:\.\d{1,2})?|\d[\d,]*(?:\.\d{1,2})?\s*(?:USD|INR|EUR|GBP|JPY|CNY|CAD|AUD|SGD|AED|CHF|NZD|HKD|PKR|LKR|NPR|MXN|KRW))$/i;
+  /^(?:(?:US|CA|C|AU|A|SG|S|NZ|HK|MX)\$|CN¥|JP¥|USD|INR|EUR|GBP|JPY|CNY|CAD|AUD|SGD|AED|CHF|NZD|HKD|PKR|LKR|NPR|MXN|KRW|Rs\.?|[₹$€£¥])\s*\d[\d,]*(?:\.\d{1,2})?(?:\/-)?$|^\d[\d,]*(?:\.\d{1,2})?(?:\/-)?\s*(?:USD|INR|EUR|GBP|JPY|CNY|CAD|AUD|SGD|AED|CHF|NZD|HKD|PKR|LKR|NPR|MXN|KRW)$/i;
 
 const MAX_CLEAN_SELECTION_LENGTH = 40;
+
+/**
+ * Strips benign outer punctuation/spaces around a selected price.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+function normalizeSelectedPrice(text) {
+  return String(text || "")
+    .replace(/\u00a0/g, " ")
+    .trim()
+    .replace(/^[("'[]+|[)"'\].,;:*]+$/g, "")
+    .trim();
+}
 
 /**
  * Returns true only when the selection is a clean, standalone price value.
@@ -19,27 +33,36 @@ const MAX_CLEAN_SELECTION_LENGTH = 40;
  * @returns {boolean}
  */
 function isCleanPriceSelection(text) {
-  if (typeof text !== "string") return false;
-  const trimmed = text.trim();
-  if (!trimmed || trimmed.length > MAX_CLEAN_SELECTION_LENGTH) return false;
-  if (trimmed.includes("\n")) return false;
-  return CLEAN_PRICE_REGEX.test(trimmed);
+  const normalized = normalizeSelectedPrice(text);
+  if (!normalized || normalized.length > MAX_CLEAN_SELECTION_LENGTH) return false;
+  if (normalized.includes("\n")) return false;
+  return CLEAN_PRICE_REGEX.test(normalized);
 }
 
 // ---------------------------------------------------------
 // DETECT CLEAN PRICE SELECTION ONLY ON MOUSEUP
 document.addEventListener("mouseup", () => {
-  const selected = window.getSelection()?.toString().trim();
-  if (!isCleanPriceSelection(selected)) return;
+  setTimeout(() => {
+    const raw = window.getSelection()?.toString() || "";
+    const selected = normalizeSelectedPrice(raw);
+    if (!isCleanPriceSelection(selected)) return;
 
-  chrome.runtime
-    .sendMessage({
-      type: "TEXT_SELECTED",
-      text: selected
-    })
-    .catch((error) => {
-      console.error("Message communication failed:", error);
-    });
+    chrome.runtime
+      .sendMessage({
+        type: "TEXT_SELECTED",
+        text: selected
+      })
+      .then((res) => {
+        if (res && res.formatted) {
+          showPopup(res.formatted);
+        } else if (res && res.message) {
+          showPopup(res.message);
+        }
+      })
+      .catch((error) => {
+        console.error("Message communication failed:", error);
+      });
+  }, 10);
 });
 
 // ---------------------------------------------------------
