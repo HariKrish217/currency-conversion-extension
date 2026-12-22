@@ -1,21 +1,194 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <title>Currency Settings</title>
+  <meta charset="UTF-8">
+  <title>Smart Currency AI</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <h2>Select Output Currency <img src="icons/icon16.png"> </h2>
+  <header class="app-header">
+    <div class="brand">
+      <img src="icons/icon32.png" alt="" class="brand-icon">
+      <span class="brand-title">Smart Currency AI</span>
+    </div>
+    <button id="ai-status-pill" class="status-pill" type="button" title="Open Ollama settings">
+      <span class="dot"></span>
+      <span id="ai-status-label">Checking</span>
+    </button>
+  </header>
 
-  <select id="currency-picker">
-    <option value="INR">INR</option>
-    <option value="USD">USD</option>
-    <option value="EUR">EUR</option>
-    <option value="GBP">GBP</option>
-    <option value="JPY">JPY</option>
-  </select>
+  <nav class="tab-bar" role="tablist">
+    <button class="tab active" data-tab="convert" role="tab" aria-selected="true" type="button">Convert</button>
+    <button class="tab" data-tab="assistant" role="tab" aria-selected="false" type="button">Assistant</button>
+    <button class="tab" data-tab="ocr" role="tab" aria-selected="false" type="button">OCR</button>
+    <button class="tab" data-tab="bill" role="tab" aria-selected="false" type="button">Bill</button>
+  </nav>
 
-  <p>Selected currency will be used for all conversions.</p>
+  <!-- TAB 1: CONVERT -->
+  <section id="tab-convert" class="tab-panel active">
+    <div class="card">
+      <label class="field">
+        <span class="label">Default output currency</span>
+        <select id="currency-picker" class="pill-input">
+          <option value="USD">USD — US Dollar</option>
+          <option value="INR">INR — Indian Rupee</option>
+          <option value="EUR">EUR — Euro</option>
+          <option value="GBP">GBP — British Pound</option>
+          <option value="JPY">JPY — Japanese Yen</option>
+          <option value="CAD">CAD — Canadian Dollar</option>
+          <option value="AUD">AUD — Australian Dollar</option>
+          <option value="SGD">SGD — Singapore Dollar</option>
+        </select>
+      </label>
+      <p class="helper">Used automatically when you highlight a clean price on any webpage or run OCR.</p>
+    </div>
+
+    <div class="card">
+      <label class="field">
+        <span class="label">Quick convert</span>
+        <div class="inline-row">
+          <input id="quick-input" class="pill-input" type="text" placeholder="e.g. ₹2,099 or $49.99">
+          <button id="quick-btn" class="pill-btn primary" type="button">Go</button>
+        </div>
+      </label>
+      <div id="quick-result" class="result-box hidden"></div>
+      <div id="quick-ambiguity-box" class="ambiguity-box hidden">
+        <div class="ambiguity-head">
+          <span id="quick-conf-badge" class="mini-badge warn">Ambiguous</span>
+          <select id="quick-override-select" class="pill-input compact override-select" aria-label="Override currency"></select>
+        </div>
+        <p id="quick-reason" class="helper"></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-head">
+        <span class="label">Recent conversions</span>
+        <button id="history-clear-btn" class="pill-btn small" type="button">Clear</button>
+      </div>
+      <div id="history-list" class="history-list">
+        <div class="helper">No conversions yet.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: ASSISTANT -->
+  <section id="tab-assistant" class="tab-panel">
+    <div class="card">
+      <label class="field">
+        <span class="label">Ask in plain English</span>
+        <input id="assistant-input" class="pill-input" type="text" placeholder="e.g. $20 + €10 in INR">
+      </label>
+      <div class="actions-row">
+        <button id="assistant-btn" class="pill-btn primary full" type="button">Calculate</button>
+      </div>
+      <div class="chips">
+        <button class="chip" type="button" data-q="convert $50 to INR">$50 → INR</button>
+        <button class="chip" type="button" data-q="$20 + €10 in INR">$20 + €10</button>
+        <button class="chip" type="button" data-q="EUR to JPY rate">EUR/JPY rate</button>
+      </div>
+      <div id="assistant-result" class="result-box hidden"></div>
+    </div>
+  </section>
+
+  <!-- TAB 3: OCR REVIEW -->
+  <section id="tab-ocr" class="tab-panel">
+    <div class="card">
+      <label class="field">
+        <span class="label">Paste OCR text to review</span>
+        <textarea id="ocr-input" class="rounded-input" rows="3" placeholder="e.g. Totla ₹2,099 and $1O0"></textarea>
+      </label>
+      <button id="ocr-analyze-btn" class="pill-btn primary full" type="button">Analyze &amp; suggest fixes</button>
+    </div>
+
+    <div id="ocr-warning" class="alert warn hidden"></div>
+    <div id="ocr-changes-container" class="hidden">
+      <div class="section-head">
+        <span class="label">Suggested changes</span>
+        <button id="ocr-apply-btn" class="pill-btn small" type="button">Apply accepted</button>
+      </div>
+      <div id="ocr-changes-list" class="list"></div>
+      <div id="ocr-final-box" class="result-box hidden"></div>
+    </div>
+  </section>
+
+  <!-- TAB 4: BILL SCANNER -->
+  <section id="tab-bill" class="tab-panel">
+    <div class="card">
+      <label class="field">
+        <span class="label">OCR text (Tesseract)</span>
+        <textarea id="bill-ocr-input" class="rounded-input" rows="2" placeholder="Paste receipt text…"></textarea>
+      </label>
+      <label class="field">
+        <span class="label">Receipt image (optional, enables qwen2.5vl:3b cross-check)</span>
+        <input id="bill-image-input" class="file-input" type="file" accept="image/*">
+      </label>
+      <button id="bill-analyze-btn" class="pill-btn primary full" type="button">Verify bill</button>
+    </div>
+
+    <div id="bill-output" class="hidden">
+      <div class="card">
+        <div class="section-head">
+          <span id="bill-mode-badge" class="mini-badge">Verified</span>
+          <span id="bill-recon-badge" class="mini-badge ok">Reconciled</span>
+        </div>
+
+        <div id="bill-flags" class="flags"></div>
+
+        <div class="bill-fields">
+          <label class="mini-field">
+            <span class="label">Currency</span>
+            <input id="bill-currency" class="pill-input compact" type="text">
+          </label>
+          <label class="mini-field">
+            <span class="label">Subtotal</span>
+            <input id="bill-subtotal" class="pill-input compact" type="number" step="0.01">
+          </label>
+          <label class="mini-field">
+            <span class="label">Tax</span>
+            <input id="bill-tax" class="pill-input compact" type="number" step="0.01">
+          </label>
+          <label class="mini-field">
+            <span class="label">Discount</span>
+            <input id="bill-discount" class="pill-input compact" type="number" step="0.01">
+          </label>
+          <label class="mini-field">
+            <span class="label">Total</span>
+            <input id="bill-total" class="pill-input compact" type="number" step="0.01">
+          </label>
+        </div>
+
+        <div id="bill-items-section" class="bill-items-section">
+          <div class="section-head">
+            <span class="label">Line items</span>
+            <button id="bill-add-item-btn" class="pill-btn small" type="button">+ Item</button>
+          </div>
+          <div class="table-wrap">
+            <table class="items-table">
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th>Qty</th>
+                  <th>Unit</th>
+                  <th>Total</th>
+                  <th id="bill-conv-col" class="hidden">Conv</th>
+                </tr>
+              </thead>
+              <tbody id="bill-items-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="bill-conversion-result" class="result-box hidden"></div>
+
+        <div class="actions-row wrap">
+          <button id="bill-recalc-btn" class="pill-btn small" type="button">Re-check &amp; Convert</button>
+          <button id="bill-csv-btn" class="pill-btn small" type="button">CSV</button>
+          <button id="bill-json-btn" class="pill-btn small" type="button">JSON</button>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <script src="popup.js"></script>
 </body>
