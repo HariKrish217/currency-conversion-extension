@@ -1,248 +1,154 @@
-# Smart Currency OCR Converter
+# Smart Currency AI
 
-A Chrome extension that converts currency values detected through text selection or image-based OCR into your preferred currency.
-
-Powered by **Tesseract.js OCR**, regular-expression-based text processing, and ExchangeRate-API integration.
+A privacy-first Chrome Extension (Manifest V3) that converts currencies from webpage selections, images, natural-language queries, and bills/receipts — powered by **local Ollama** (`qwen2.5:3b` + `qwen2.5vl:3b`), **Tesseract.js OCR**, and **ExchangeRate-API**. No cloud LLM APIs are used.
 
 ## Features
 
-### 1. Image-Based OCR
+### 1. Clean Webpage Price Conversion (`mouseup`)
+- Highlight any standalone price (e.g., `$49.99`, `₹2,099`, `₹2,099/-`, `US$120`, `€15.99`, `Rs. 1,250.50`, `100 EUR`) to convert it instantly.
+- Automatically ignores normal prose and paragraphs so you never get noisy false-positive popups while browsing.
+- Direct `sendResponse` return path with auto-retry script injection for already-open tabs and SPAs.
 
-Right-click an image and select **Extract Text (Tesseract OCR)** to identify currency values using Optical Character Recognition (OCR).
+### 2. Opt-In Block Extraction (Context Menu)
+- Select any block of text containing multiple prices, right-click, and choose **Smart Currency AI: Extract prices from selection**.
+- Disambiguates ambiguous symbols (`$`, `¥`, `Rs`/`Rs.`) using surrounding text context and converts every price found.
 
-Supports images such as:
+### 3. Intelligent OCR Correction (Accept / Reject per Change)
+- Right-click any image → **Extract & Convert Price (Tesseract OCR)**, or paste raw OCR text into the popup's **OCR** tab.
+- Uses **local Ollama (`qwen2.5:3b`)** to suggest spelling/formatting fixes with a deterministic fallback if Ollama is offline.
+- Every suggested change can be **accepted or rejected individually**, and **numeric guardrails** flag any edit that changes a number (defaulting numeric edits to rejected for safety).
+- Converts **all** detected OCR prices (not just the first).
 
-- Product photos
-- Posters
-- Menu screenshots
-- Advertisements
-- Pricing banners
+### 4. Context-Aware Currency Detection
+- Resolves ambiguous symbols:
+  - `$` → `USD`, `CAD`, `AUD`, `SGD`, `NZD`, `HKD`, `MXN`
+  - `¥` → `JPY`, `CNY`
+  - `Rs` / `Rs.` → `INR`, `PKR`, `LKR`, `NPR`
+- Uses fast deterministic heuristics first, then local Ollama (`qwen2.5:3b`, strictly validated against allowed codes), returning `confidence`, `reason`, and `source` with manual override support.
 
-The extracted text is processed to identify currency values and convert them into your preferred target currency.
+### 5. Natural-Language Currency Assistant
+- Ask questions in plain English in the **Assistant** tab (e.g., `convert $50 to INR`, `$20 + €10 in INR`, `compare $100 vs €85 in INR`, `EUR to JPY rate`).
+- **Ollama extracts intent & entities only** — JavaScript fetches exchange rates and performs **all arithmetic deterministically**.
+- Includes a fast deterministic parser fallback when Ollama is offline.
 
-### 2. Text Selection Conversion
+### 6. Bill / Invoice / Receipt Dual-Source Verification
+- Upload a receipt image (optional) and/or paste Tesseract OCR text in the **Bill** tab.
+- **Sequential dual-source extraction** (optimized for 4GB VRAM GPUs like GTX 1650):
+  1. Tesseract OCR text → `qwen2.5:3b` JSON extraction
+  2. Downscaled image (max `1024px`) → `qwen2.5vl:3b` vision cross-check
+  3. Automatic fallback to Tesseract + `qwen2.5:3b` if the vision model is unavailable
+- **Deterministic JS reconciliation** (`qty × unit_price = line_total`, `subtotal + tax - discount = total`).
+- Separately flags **conflicts**, **missing (`null`)**, and **unreadable** fields.
+- Manual editing with instant re-reconciliation, full-bill conversion (original + converted values), and **CSV / JSON export**.
 
-Select currency values directly from webpages to convert them.
-
-Examples:
-
-`$20` · `€15.99` · `₹2,099` · `£49`
-
-Currently supported source currencies:
-
-- US Dollar (USD)
-- Euro (EUR)
-- Indian Rupee (INR)
-- British Pound (GBP)
-
-The extension identifies the selected currency value and converts it into your preferred target currency.
-
-### 3. Exchange Rates and Currency Preferences
-
-Uses ExchangeRate-API to retrieve exchange rates for currency conversion.
-
-Available target currency options include:
-
-- INR
-- USD
-- EUR
-- GBP
-- JPY
-
-Users can also select other currency codes supported by the exchange-rate API.
-
-Your preferred target currency is stored using Chrome Sync, allowing the preference to persist across supported Chrome sessions.
-
-### 4. Smart OCR Cleaning
-
-OCR output can contain incorrectly recognised characters and formatting. The extension applies text-cleaning and number-repair rules to address common recognition issues.
-
-These include:
-
-- Broken spacing (`2 95` → `2.95`)
-- OCR noise removal
-- Currency symbol extraction (`$`, `₹`, `€`, `£`)
-- Common character recognition errors, including misread digits and letters
+### 7. Exchange-Rate Caching & Stale-Cache Fallback
+- Caches ExchangeRate-API responses in `chrome.storage.local` for **30 minutes**.
+- If a refresh fails (offline / API error), automatically falls back to the stale cache and labels the result `(cached)`.
 
 ## Screenshots
 
 ### Extension Popup
-
 ![Extension Popup](images/Screenshot%202025-12-06%20122550.png)
 
 ### Text Selection Currency Conversion
-
 ![Text Selection Conversion](images/Screenshot%202026-11-19%20180650.png)
 
 ### Image-Based OCR Conversion
-
 ![OCR Conversion](images/Screenshot%202026-11-19%20180615.png)
 
-## OCR Processing Workflow
+## Local Ollama Setup
 
-1. Right-click an image and select the OCR extraction option.
-2. The content script initiates OCR processing using Tesseract.js.
-3. Tesseract.js extracts the text from the selected image.
-4. The extracted text is sent to the background service worker.
-5. The background script cleans the extracted text and identifies currency values using regular expressions.
-6. The OCR handler selects the **first detected currency value** for conversion.
-7. The selected value is converted using the retrieved exchange rate.
-8. The converted result is displayed through the extension's popup overlay.
+1. Install [Ollama](https://ollama.com/) and pull the required local models:
+   ```powershell
+   ollama pull qwen2.5:3b
+   ollama pull qwen2.5vl:3b
+   ```
+   *(If `qwen2.5vl:3b` is skipped, the extension automatically runs in text-only fallback mode.)*
 
-**Current limitation:** When an image contains multiple currency values, the extension currently selects the first detected value rather than allowing the user to choose which value to convert. Selecting from multiple detected values is a potential future enhancement.
+2. Allow your Chrome extension to call local Ollama (CORS). After loading the extension in Chrome, copy its ID from `chrome://extensions/` and set `OLLAMA_ORIGINS`:
+   ```powershell
+   [Environment]::SetEnvironmentVariable("OLLAMA_ORIGINS", "chrome-extension://<your-extension-id>", "User")
+   ```
+   *(Or use `chrome-extension://*` during development.)*
 
-## Architecture
+3. **Restart Ollama** (from the Start Menu / system tray) so it picks up `OLLAMA_ORIGINS`.
 
-The extension uses separate components to handle webpage interaction, background processing, user preferences, and OCR.
+4. Verify your setup:
+   ```powershell
+   ollama list
+   ```
 
-- **Chrome Extension**
-  - **Content Script**
-    - Detects selected text on webpages.
-    - Handles webpage interaction.
-    - Initiates OCR processing.
-    - Displays conversion results.
-    - Communicates with the background service worker.
-  - **Background Service Worker**
-    - Handles messages between extension components.
-    - Parses currency values.
-    - Processes OCR-extracted text.
-    - Communicates with the exchange-rate API.
-    - Manages exchange-rate caching.
-    - Registers the image context menu.
-  - **Popup**
-    - Provides currency preferences and settings.
-  - **OCR Integration**
-    - Uses Tesseract.js for image-based text recognition.
-
-## Installation
-
-You can install the extension locally using Chrome Developer Mode.
-
-### Prerequisites
-
-- Google Chrome
-- Git (optional, if cloning the repository)
-
-### Steps
+## Extension Installation
 
 1. Clone the repository:
-
    ```bash
    git clone https://github.com/HariKrish217/currency-conversion-extension.git
-   ```
-
-2. Navigate to the cloned project directory:
-
-   ```bash
    cd currency-conversion-extension
    ```
+2. Open Chrome and go to `chrome://extensions/`.
+3. Enable **Developer mode** (top-right toggle).
+4. Click **Load unpacked** and select the repository root containing `manifest.json`.
+5. Open the popup and check the header status pill (**Dual AI** = both models ready, **Text AI** = fallback mode, **Offline** / **CORS** = check settings).
 
-3. Open Google Chrome and navigate to:
+Click the status pill at any time to open the **Settings & Status** page (`options/settings.html`).
 
-   `chrome://extensions/`
-
-4. Enable **Developer mode** using the toggle in the top-right corner.
-
-5. Click **Load unpacked**.
-
-6. Select the project directory containing `manifest.json`.
-
-7. The extension should now appear in your Chrome extensions list.
-
-8. Pin the extension to your browser toolbar for convenient access.
-
-**Note:** After modifying the extension's source code, reload it from the Chrome Extensions page to apply the changes. You may also need to refresh webpages where the content script is running.
-
-## API Integration and Error Handling
-
-The extension uses ExchangeRate-API to retrieve exchange rates and perform currency conversions.
-
-### Conversion Workflow
-
-1. The background service worker receives a currency conversion request.
-2. The source currency is identified from its currency symbol.
-3. The extension checks its local exchange-rate cache.
-4. If a valid cached rate is unavailable, it sends a request to ExchangeRate-API.
-5. The retrieved exchange rates are used to calculate the converted amount.
-6. The converted result is sent to the content script for display.
-
-### Exchange-Rate Caching
-
-To reduce repeated API requests, the extension implements local caching using Chrome Storage.
-
-- Exchange rates are stored using `chrome.storage.local`.
-- Each cached entry includes a timestamp and the corresponding exchange rates.
-- Cached rates remain valid for 30 minutes.
-- Once the cache expires, the extension fetches updated rates from the API.
-
-### Validation and Failure Handling
-
-The current implementation includes the following checks:
-
-- **HTTP response validation:** Checks the API response status using `response.ok`.
-- **API response validation:** Verifies that the exchange-rate data is present and has the expected structure.
-- **Target currency validation:** Checks whether the requested target currency exists in the retrieved exchange-rate data.
-- **Conversion validation:** Checks that the calculated conversion result is a valid number.
-- **OCR validation:** Displays a message when no valid currency values are detected in an image.
-- **Conversion failure handling:** Catches conversion errors and displays a generic error message to the user.
-- **Display failure handling:** Logs errors if the conversion result cannot be delivered to the content script.
-
-**Current limitation:** Although conversion failures are caught and a user-friendly fallback message is displayed, more specific error messages and retry mechanisms could improve the experience.
-
-## Known Limitations
-
-- Image-based OCR currently converts only the first detected currency value.
-- Users cannot manually select a particular price when an image contains multiple currency values.
-- OCR accuracy depends on image quality, text clarity, and character recognition.
-- Currency identification currently relies on the supported currency symbols.
-- API and network failures are handled with a generic error message rather than detailed recovery guidance.
-
-## Folder Structure
+## Architecture & Folder Structure
 
 ```text
 currency-conversion-extension/
-├── manifest.json
-├── background.js
-├── content.js
-├── popup.html
-├── popup.js
-├── styles.css
+├── manifest.json                 # MV3 config (module service worker, localhost host permissions)
+├── background.js                 # ES module service worker routing all features
+├── content.js                    # Clean-price mouseup, OCR runner, CORS fallback, toast UI
+├── popup.html / popup.js / styles.css   # Airbnb-inspired 4-tab popup UI
+├── tesseract.min.js              # Tesseract.js v4.x OCR engine
 │
-└── icons/
-    ├── icon16.png
-    ├── icon32.png
-    ├── icon48.png
-    └── icon128.png
+├── services/
+│   ├── ai-service.js             # Local Ollama client, sequential 4GB VRAM queue, timeouts, caching
+│   ├── assistant-service.js      # NL intent/entity extraction + deterministic math & fallback parser
+│   ├── currency-service.js       # Conversion, multi-price conversion, context-aware detection
+│   ├── document-service.js       # Dual-source bill verification, edits, conversion, CSV/JSON export
+│   ├── exchange-rate-service.js  # ExchangeRate-API with 30-min cache + stale-cache fallback
+│   └── ocr-service.js            # Comma-safe OCR cleanup, AI repair, per-change diffs
+│
+├── utils/
+│   ├── ai-response-validator.js  # Safe JSON extraction & schema validation for LLM output
+│   ├── bill-validator.js         # Deterministic bill reconciliation math
+│   ├── currency-parser.js        # Multi-price regex parser & ambiguous symbol detection
+│   └── text-validator.js         # Numeric guardrails, cleanOCRText, repairBrokenNumbers
+│
+├── options/
+│   ├── settings.html / settings.js / settings.css
+│
+├── tests/
+│   ├── phase2.test.js
+│   ├── phase3.test.js
+│   ├── phase4.test.js
+│   └── phase5.test.js
+│
+├── icons/
+└── images/
 ```
 
-## Technologies Used
+## Hardware Optimization Notes
+Built and tested on **Windows / NVIDIA GTX 1650 (4GB VRAM) / 16GB RAM**:
+- Requests are serialized through an in-memory queue so `qwen2.5:3b` and `qwen2.5vl:3b` never load simultaneously into VRAM.
+- Uses compact JSON prompts (`temperature: 0`, bounded `num_predict`), `keep_alive: "2m"`, timeouts via `AbortController`, and in-memory TTL response caching.
+- Downscales receipt images to max `1024px` JPEG before calling the vision model.
 
-- JavaScript (ES6+)
-- Chrome Extension APIs (Manifest V3)
-- Tesseract.js
-- HTML5
-- CSS3
-- Chrome Storage API
-- Chrome Context Menus API
-- ExchangeRate-API
-- Regular Expressions (RegEx)
+## Running Tests
 
-## Future Improvements
+Requires Node.js 20+ (uses the built-in `node:test` runner — zero external packages):
 
-- Allow users to select from multiple currency values detected through OCR.
-- Improve OCR accuracy when processing images containing multiple prices.
-- Provide more specific API and network error messages.
-- Implement retry mechanisms for failed API requests.
-- Improve the overall user experience and conversion feedback.
+```bash
+node --test tests/phase2.test.js tests/phase3.test.js tests/phase4.test.js tests/phase5.test.js
+```
 
-## Support the Project
-
-If you find this extension useful:
-
-- Star the GitHub repository.
-- Share it with others.
-- Contribute ideas or improvements.
+## Fixed v1.0 Issues
+- Fixed `cleanOCRText` stripping commas (which broke values like `₹2,099`).
+- Fixed `repairBrokenNumbers` turning `1O0` into `1.0` instead of `100`.
+- Fixed OCR only converting the first detected price (now converts all prices).
+- Added stale-cache fallback for ExchangeRate-API outages.
+- Fixed `"Receiving end does not exist"` errors via auto-injection retry in `background.js`.
 
 ## Author
-
-Built by **Arch**.
+Built by **HariKrish217 (Arch)**.
